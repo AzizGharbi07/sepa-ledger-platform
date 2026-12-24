@@ -1,0 +1,90 @@
+spring:
+  application:
+    name: sepa-ledger-platform
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/sepa_ledger}
+    username: ${SPRING_DATASOURCE_USERNAME:sepa_admin}
+    password: ${SPRING_DATASOURCE_PASSWORD:sepa_dev_password}
+    driver-class-name: org.postgresql.Driver
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+  data:
+    redis:
+      host: ${SPRING_REDIS_HOST:localhost}
+      port: ${SPRING_REDIS_PORT:6379}
+      timeout: 2s
+  kafka:
+    bootstrap-servers: ${SPRING_KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      acks: all
+      retries: 3
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+    consumer:
+      group-id: ${KAFKA_CONSUMER_GROUP:sepa-audit-webhook-consumer}
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+    listener:
+      ack-mode: record
+
+server:
+  port: ${SERVER_PORT:8080}
+  error:
+    include-message: never
+    include-stacktrace: never
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: when_authorized
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+
+app:
+  security:
+    mode: ${APP_SECURITY_MODE:local-jwt}
+    jwt-issuer: ${APP_JWT_ISSUER:sepa-ledger-local}
+    token-ttl-seconds: ${APP_JWT_TTL_SECONDS:3600}
+  rate-limit:
+    enabled: ${APP_RATE_LIMIT_ENABLED:true}
+    requests-per-minute: ${APP_RATE_LIMIT_RPM:120}
+  idempotency:
+    lock-ttl-seconds: ${APP_IDEMPOTENCY_LOCK_TTL:30}
+    response-ttl-hours: ${APP_IDEMPOTENCY_RESPONSE_TTL_HOURS:24}
+  outbox:
+    poll-interval-ms: ${APP_OUTBOX_POLL_MS:500}
+    batch-size: ${APP_OUTBOX_BATCH_SIZE:50}
+    max-retries: ${APP_OUTBOX_MAX_RETRIES:5}
+    enabled: ${APP_OUTBOX_ENABLED:true}
+  kafka:
+    topics:
+      transfers: ${APP_KAFKA_TRANSFERS_TOPIC:sepa.transfers.events}
+      ledger: ${APP_KAFKA_LEDGER_TOPIC:sepa.ledger.events}
+    consumer-group: ${KAFKA_CONSUMER_GROUP:sepa-audit-webhook-consumer}
+  seed:
+    enabled: ${APP_SEED_ENABLED:true}
+    webhook-sink-url: ${APP_WEBHOOK_SINK_URL:http://localhost:8080/api/v1/webhooks/sink}
