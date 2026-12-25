@@ -13,7 +13,7 @@
 
     <groupId>com.sepaledger</groupId>
     <artifactId>sepa-ledger-platform</artifactId>
-    <version>0.1.0</version>
+    <version>0.2.0</version>
     <name>SEPA Ledger Platform</name>
     <description>Event-Driven SEPA Ledger &amp; Multi-Tenant Approval Platform</description>
 
@@ -24,7 +24,7 @@
         <logstash-encoder.version>8.0</logstash-encoder.version>
         <checkstyle-plugin.version>3.6.0</checkstyle-plugin.version>
         <checkstyle.version>10.21.4</checkstyle.version>
-        <jacoco-plugin.version>0.8.12</jacoco-plugin.version>
+        <jacoco-plugin.version>0.8.16</jacoco-plugin.version>
         <skipUTs>false</skipUTs>
     </properties>
 
