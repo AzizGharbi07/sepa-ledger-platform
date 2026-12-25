@@ -89,10 +89,15 @@ Measured directly in GitHub Actions CI (`ubuntu-latest`, Java 21 Temurin) by [`L
 
 | Workload (`8` concurrent threads) | Measured Result | Latency (`p50` / `p95`) |
 | --- | --- | --- |
-| Concurrent unique transfer creation (`50` transfers) | *Populated from CI run* | *—* |
-| Concurrent Redis idempotency replays (`50` replays) | *Populated from CI run* | *—* |
-| Concurrent settlements with `@Version` retry (`50` tx) | *Populated from CI run* | *—* |
-| Final `SUM(DEBIT) == SUM(CREDIT)` invariant | *Populated from CI run* | — |
+| Unique transfer creation (`50` transfers) | `50/50` created (`15.82 req/s` overall end-to-end window\*) | `75 ms` / `99 ms` |
+| **Redis idempotency replays (`50` duplicate keys)** | **`50/50` replayed (`210.88 req/s`)** | **`37 ms` / `47 ms`** |
+| **Concurrent settlements on 1 hot account (`50` tx)** | **`50/50` settled (`20.62 tx/s`, `189` `@Version` retries)** | **`272 ms` / `827 ms`** |
+| Transactional outbox drain & audit log | `0` pending outbox rows (`100` recent audit entries) | — |
+| **Final `SUM(DEBIT) == SUM(CREDIT)` invariant** | **`BALANCED` (`255,000.00 EUR` Dr = `255,000.00 EUR` Cr)** | — |
+
+*\*Measured in GitHub Actions run [`51776426521`](https://github.com/AzizGharbi07/sepa-ledger-platform/actions/runs/51776426521) (`9/9` Testcontainers ITs passing in `1m0s`); the `create_transfers` wall-clock window spanned all three phases combined, while `p50`/`p95` reflect Phase 1 per-request latency.*
+
+> **Real contention issue caught by benchmark CI:** On the first run, 8 threads hammering the single `OPERATING` account row with a fixed `10 ms` sleep and `20`-attempt cap settled `46/50` transfers due to optimistic-lock thundering-herd starvation (while preserving `ledger_balanced=true` with zero overdrafts). Switching client retry backoff to randomized jitter (`5–40 ms`, `60` max attempts) achieved `50/50` settled transfers with zero lost updates.
 
 Run locally against Docker Compose using the zero-dependency load test:
 
