@@ -1,0 +1,36 @@
+:root {
+  --bg: #f4f6f9;
+  --surface: #ffffff;
+  --ink: #0f172a;
+  --muted: #526071;
+  --border: #dce3ec;
+  --navy: #0b1f3a;
+  --navy-soft: #132d52;
+  --accent: #0f62fe;
+  --emerald: #0d7a4b;
+  --emerald-bg: #e7f6ee;
+  --amber: #a35c00;
+  --amber-bg: #fff4e5;
+  --red: #b42318;
+  --red-bg: #feeceb;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
