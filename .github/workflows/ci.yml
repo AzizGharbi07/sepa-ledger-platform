@@ -29,3 +29,26 @@ jobs:
 
       - name: Run Checkstyle and unit tests
         run: ./mvnw -B checkstyle:check test
+
+  backend-testcontainers-integration:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: backend/pom.xml
+
+      - name: Ensure Maven wrapper is executable
+        run: chmod +x mvnw
+
+      - name: Run Testcontainers integration tests (Postgres 16 + Redis 7 + Kafka)
+        run: ./mvnw -B verify -Pintegration-tests -DskipUTs=true
