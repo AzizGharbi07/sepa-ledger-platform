@@ -1,0 +1,310 @@
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">€</div>
+    <div>
+      <h1>SEPA Ledger &amp; Approval Platform</h1>
+      <p class="subtitle">Double-Entry Accounting · Four-Eyes (Vier-Augen-Prinzip) · Transactional Outbox</p>
+    </div>
+  </div>
+
+  <div class="persona-bar">
+    <label for="persona-select">Active JWT Persona</label>
+    <select
+      id="persona-select"
+      [ngModel]="selectedPersonaIndex"
+      (ngModelChange)="switchPersona(+$event)"
+    >
+      <option *ngFor="let p of personas; let i = index" [value]="i">{{ p.label }}</option>
+    </select>
+    <button class="btn-ghost" type="button" (click)="refreshAll()" [disabled]="loading">Refresh</button>
+  </div>
+</header>
+
+<main class="container">
+  <section class="kpi-grid" *ngIf="tenant">
+    <article class="kpi-card">
+      <span class="kpi-label">Operating Balance</span>
+      <strong class="kpi-value num">{{ eur(operatingBalance) }}</strong>
+      <span class="kpi-meta">{{ tenant.name }}</span>
+    </article>
+
+    <article class="kpi-card">
+      <span class="kpi-label">SEPA Clearing (Settled)</span>
+      <strong class="kpi-value num">{{ eur(clearingBalance) }}</strong>
+      <span class="kpi-meta">Dual-approval threshold: {{ eur(tenant.dualApprovalThreshold) }}</span>
+    </article>
+
+    <article class="kpi-card" [class.kpi-ok]="reconciliation?.balanced">
+      <span class="kpi-label">Ledger Invariant Proof</span>
+      <strong class="kpi-value">
+        {{ reconciliation?.balanced ? 'BALANCED ✓' : 'IMBALANCED ✗' }}
+      </strong>
+      <span class="kpi-meta num" *ngIf="reconciliation">
+        Dr {{ eur(reconciliation.totalDebits) }} = Cr {{ eur(reconciliation.totalCredits) }}
+      </span>
+    </article>
+
+    <article class="kpi-card">
+      <span class="kpi-label">Redis Rate Quota (1m)</span>
+      <strong class="kpi-value num">{{ rateLimitInfo }}</strong>
+      <span class="kpi-meta">Role: {{ tenant.currentRoles.join(', ') }}</span>
+    </article>
+  </section>
+
+  <div class="banner banner-error" *ngIf="errorBanner" role="alert">{{ errorBanner }}</div>
+  <div class="banner banner-ok" *ngIf="statusBanner" role="status">{{ statusBanner }}</div>
+
+  <nav class="tabs" role="tablist">
+    <button [class.active]="activeTab === 'ledger'" (click)="activeTab = 'ledger'">
+      Treasury &amp; Ledger
+    </button>
+    <button [class.active]="activeTab === 'transfers'" (click)="activeTab = 'transfers'">
+      SEPA Transfer &amp; Idempotency Lab
+    </button>
+    <button [class.active]="activeTab === 'approvals'" (click)="activeTab = 'approvals'">
+      Approval Queue ({{ pendingQueueCount }})
+    </button>
+    <button [class.active]="activeTab === 'observability'" (click)="activeTab = 'observability'">
+      Outbox, Audit &amp; Webhooks
+    </button>
+  </nav>
+
+  <!-- Tab 1: Treasury & Ledger -->
+  <section *ngIf="activeTab === 'ledger'" class="panel">
+    <h2>Tenant GL Accounts</h2>
+    <div class="account-grid">
+      <div class="account-card" *ngFor="let a of accounts">
+        <div class="account-head">
+          <span class="pill">{{ a.type }}</span>
+          <span class="version mono">v{{ a.version }}</span>
+        </div>
+        <h3>{{ a.name }}</h3>
+        <div class="mono iban">{{ a.iban }}</div>
+        <div class="account-balance num">{{ eur(a.balance) }}</div>
+      </div>
+    </div>
+
+    <h2>Immutable Double-Entry Journal Entries</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Reference</th>
+            <th>Description</th>
+            <th>Posted By</th>
+            <th>Postings (DEBIT / CREDIT)</th>
+            <th>Posted At</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let e of journalEntries">
+            <td class="mono">{{ e.referenceType }}</td>
+            <td>{{ e.description }}</td>
+            <td class="mono">{{ e.postedBy }}</td>
+            <td>
+              <div class="posting-line" *ngFor="let p of e.postings">
+                <span class="dir" [class.debit]="p.direction === 'DEBIT'">{{ p.direction }}</span>
+                <span>{{ p.accountNumber }}</span>
+                <span class="num">{{ eur(p.amount) }}</span>
+              </div>
+            </td>
+            <td class="mono muted">{{ e.postedAt | date: 'short' }}</td>
+          </tr>
+          <tr *ngIf="journalEntries.length === 0">
+            <td colspan="5" class="empty">No journal entries yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Tab 2: SEPA Transfer & Idempotency Lab -->
+  <section *ngIf="activeTab === 'transfers'" class="panel">
+    <div class="panel-header">
+      <h2>Initiate SEPA Credit Transfer</h2>
+      <span class="badge-replay" *ngIf="lastReplayState === 'replayed'">X-Idempotency-Replayed: true</span>
+      <span class="badge-fresh" *ngIf="lastReplayState === 'fresh'">Fresh Execution</span>
+    </div>
+
+    <form class="transfer-form" (ngSubmit)="submitTransfer(false)">
+      <div class="field">
+        <label for="src-acc">Source Account</label>
+        <select id="src-acc" name="sourceAccountId" [(ngModel)]="formSourceAccountId">
+          <option *ngFor="let a of accounts" [value]="a.id" [disabled]="a.type !== 'OPERATING'">
+            {{ a.accountNumber }} — {{ eur(a.balance) }} ({{ a.type }})
+          </option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="ben-name">Beneficiary Name</label>
+        <input id="ben-name" name="beneficiaryName" [(ngModel)]="formBeneficiaryName" required />
+      </div>
+
+      <div class="field">
+        <label for="ben-iban">
+          Beneficiary IBAN
+          <span class="iban-check" [class.ok]="formIbanValid" [class.bad]="!formIbanValid">
+            {{ formIbanValid ? 'MOD-97 valid' : 'Invalid IBAN' }}
+          </span>
+        </label>
+        <input id="ben-iban" class="mono" name="beneficiaryIban" [(ngModel)]="formBeneficiaryIban" required />
+      </div>
+
+      <div class="field">
+        <label for="amount">Amount (EUR)</label>
+        <input id="amount" type="number" step="0.01" min="0.01" name="amount" [(ngModel)]="formAmount" required />
+      </div>
+
+      <div class="field span-2">
+        <label for="remit">Remittance Info</label>
+        <input id="remit" name="remittanceInfo" [(ngModel)]="formRemittanceInfo" />
+      </div>
+
+      <div class="field span-2">
+        <label for="idemp">Idempotency-Key Header (Redis + PostgreSQL UNIQUE)</label>
+        <div class="inline-row">
+          <input id="idemp" class="mono" name="idempotencyKey" [(ngModel)]="formIdempotencyKey" required />
+          <button type="button" class="btn-secondary" (click)="regenerateKey()">New Key</button>
+        </div>
+      </div>
+
+      <div class="actions span-2">
+        <button type="submit" class="btn-primary">Submit Transfer</button>
+        <button type="button" class="btn-secondary" (click)="submitTransfer(true)">
+          Replay Same Idempotency-Key
+        </button>
+      </div>
+    </form>
+  </section>
+
+  <!-- Tab 3: Four-Eyes Approval Queue -->
+  <section *ngIf="activeTab === 'approvals'" class="panel">
+    <div class="panel-header">
+      <h2>Approval Queue (Vier-Augen-Prinzip)</h2>
+      <input
+        class="comment-input"
+        [(ngModel)]="approvalComment"
+        placeholder="Approval / rejection comment"
+      />
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Beneficiary (GDPR Masked)</th>
+            <th>Amount</th>
+            <th>Status</th>
+            <th>Progress</th>
+            <th>Initiator</th>
+            <th>Actions</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let t of transfers">
+            <td>
+              <strong>{{ t.beneficiaryName }}</strong>
+              <div class="mono muted">{{ t.beneficiaryIbanMasked }}</div>
+            </td>
+            <td class="num"><strong>{{ eur(t.amount) }}</strong></td>
+            <td><span class="status-pill" [attr.data-status]="t.status">{{ t.status }}</span></td>
+            <td class="mono">{{ t.approvalsReceived }} / {{ t.requiredApprovals }}</td>
+            <td class="mono">{{ t.requestedBy }}</td>
+            <td>
+              <div class="row-actions" *ngIf="t.status === 'PENDING_APPROVAL' || t.status === 'MANAGER_APPROVED'">
+                <button
+                  class="btn-approve"
+                  (click)="approve(t)"
+                  [disabled]="(!hasRole('MANAGER') && !hasRole('FINANCE_ADMIN'))"
+                  [title]="isSelfInitiated(t) ? 'Backend will enforce Vier-Augen-Prinzip block (409)' : 'Approve transfer'"
+                >
+                  Approve
+                </button>
+                <button
+                  class="btn-danger"
+                  (click)="reject(t)"
+                  *ngIf="hasRole('MANAGER') || hasRole('FINANCE_ADMIN')"
+                >
+                  Reject
+                </button>
+                <button
+                  class="btn-secondary"
+                  (click)="cancel(t)"
+                  *ngIf="t.status === 'PENDING_APPROVAL' && (isSelfInitiated(t) || hasRole('FINANCE_ADMIN'))"
+                >
+                  Cancel
+                </button>
+              </div>
+              <span class="muted mono" *ngIf="t.status === 'SETTLED'">Journal posted</span>
+            </td>
+          </tr>
+          <tr *ngIf="transfers.length === 0">
+            <td colspan="6" class="empty">No SEPA transfers submitted for this tenant yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- Tab 4: Outbox, Audit & Webhooks -->
+  <section *ngIf="activeTab === 'observability'" class="panel">
+    <div class="outbox-strip" *ngIf="outboxStats">
+      <div class="mini-kpi"><span>Outbox PENDING</span><strong class="num">{{ outboxStats.pending }}</strong></div>
+      <div class="mini-kpi ok"><span>Outbox PUBLISHED</span><strong class="num">{{ outboxStats.published }}</strong></div>
+      <div class="mini-kpi"><span>Outbox FAILED</span><strong class="num">{{ outboxStats.failed }}</strong></div>
+    </div>
+
+    <h2>PII-Masked Audit Logs (Kafka Consumer)</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Event Type</th>
+            <th>Actor</th>
+            <th>Masked Summary</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let a of auditLogs">
+            <td class="mono">{{ a.eventType }}</td>
+            <td class="mono">{{ a.actorId }}</td>
+            <td>{{ a.summaryMasked }}</td>
+            <td class="mono muted">{{ a.createdAt | date: 'short' }}</td>
+          </tr>
+          <tr *ngIf="auditLogs.length === 0">
+            <td colspan="4" class="empty">No audit events consumed from Kafka yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h2>HMAC-SHA256 Webhook Deliveries</h2>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Event Type</th>
+            <th>Status</th>
+            <th>HTTP</th>
+            <th>Signature</th>
+            <th>Time</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr *ngFor="let d of webhookDeliveries">
+            <td class="mono">{{ d.eventType }}</td>
+            <td><span class="status-pill" [attr.data-status]="d.status">{{ d.status }}</span></td>
+            <td class="mono">{{ d.httpStatus ?? '—' }}</td>
+            <td class="mono muted">{{ d.signature.slice(0, 26) }}…</td>
+            <td class="mono muted">{{ d.deliveredAt | date: 'short' }}</td>
+          </tr>
+          <tr *ngIf="webhookDeliveries.length === 0">
+            <td colspan="5" class="empty">No webhook deliveries recorded yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+</main>
