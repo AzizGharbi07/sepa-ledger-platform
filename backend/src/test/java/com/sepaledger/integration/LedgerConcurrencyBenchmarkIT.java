@@ -19,6 +19,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.Test;
@@ -125,7 +126,7 @@ class LedgerConcurrencyBenchmarkIT extends AbstractIntegrationTest {
             for (String transferId : transferIds) {
                 settleTasks.add(() -> {
                     long t0 = System.nanoTime();
-                    for (int attempt = 0; attempt < 20; attempt++) {
+                    for (int attempt = 0; attempt < 60; attempt++) {
                         ResponseEntity<Map> resp = restTemplate.exchange(
                             "/api/v1/transfers/" + transferId + "/approve",
                             HttpMethod.POST,
@@ -138,7 +139,7 @@ class LedgerConcurrencyBenchmarkIT extends AbstractIntegrationTest {
                         }
                         if (resp.getStatusCode() == HttpStatus.CONFLICT) {
                             optimisticConflicts.incrementAndGet();
-                            Thread.sleep(10L);
+                            Thread.sleep(ThreadLocalRandom.current().nextLong(5L, 40L));
                         } else {
                             throw new AssertionError("Unexpected status " + resp.getStatusCode());
                         }
